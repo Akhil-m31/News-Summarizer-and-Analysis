@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>News Summarizer & Analyzer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  <style>
+    /* Search History Dropdown Styles */
+    .search-history-dropdown {
+      position: absolute;
+  top: calc(100% + 8px);
+      left: 0;
+      right: 0;
+      background: var(--dark-surface);
+      border: 1px solid var(--border);
+      border-top: none;
+      border-radius: 0 0 var(--border-radius-sm) var(--border-radius-sm);
+      box-shadow: var(--shadow-medium);
+      z-index: 1000;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    .dropdown-header {
+      padding: 0.75rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.05);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .history-item {
+      padding: 0.75rem 1rem;
+      cursor: pointer;
+      color: var(--text-secondary);
+      transition: var(--transition);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .history-item:hover {
+      background: rgba(255, 107, 53, 0.1);
+      color: var(--text-primary);
+    }
+
+    .history-item:last-child {
+      border-bottom: none;
+    }
+
+    .history-empty {
+      padding: 0.75rem 1rem;
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+    }
+
+    /* Copy Button Styles */
+    .copy-btn {
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: var(--text-secondary);
+      background: transparent;
+      transition: var(--transition);
+      font-size: 0.875rem;
+      padding: 0.5rem 1rem;
+      border-radius: var(--border-radius-sm);
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.5);
+      color: var(--text-primary);
+    }
+
+    .copy-btn.btn-success {
+      background: rgba(40, 167, 69, 0.2);
+      border-color: #28a745;
+      color: #28a745;
+    }
+
+    /* Quick Topics Styles */
+    .quick-topics {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    .quick-topics-label {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .quick-topics-buttons {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .topic-btn {
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      background: transparent;
+      transition: var(--transition);
+      font-size: 0.875rem;
+      padding: 0.5rem 1rem;
+      border-radius: var(--border-radius-sm);
+      cursor: pointer;
+    }
+
+    .topic-btn:hover {
+      background: rgba(255, 107, 53, 0.1);
+      border-color: #ff6b35;
+      color: #ff6b35;
+      transform: translateY(-1px);
+    }
+
+    .topic-btn:active {
+      transform: translateY(0);
+    }
+
+    /* Position search input container relatively */
+    .col-md-7 {
+      position: relative;
+    }
+
+    /* Keep search input and button on the same line on desktop */
+    .search-row { flex-wrap: nowrap; }
+    @media (max-width: 991px) { /* stack on tablet/mobile */
+      .search-row { flex-wrap: wrap; }
+    }
+
+    /* Responsive adjustments for quick topics */
+    @media (max-width: 768px) {
+      .quick-topics {
+        flex-direction: column;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .quick-topics-buttons {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+
+    @media (max-width: 576px) {
+      .quick-topics-buttons {
+        justify-content: flex-start;
+      }
+      
+      .topic-btn {
+        font-size: 0.8rem;
+        padding: 0.4rem 0.8rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" style="position:relative; z-index: 3;">
+    <header class="mb-4">
+      <h2 class="mb-1">News Summarizer & Analyzer</h2>
+      <div class="muted">Fetch relevant articles, get a concise summary, and see sentiment for each piece.</div>
+    </header>
+
+    <section class="mb-3">
+      <div class="search-container">
+        <div class="row g-2 align-items-center search-row">
+          <div class="col-md-7">
+            <input id="topicInput" type="text" class="form-control" placeholder="Try: climate, AI in India, Tamil Nadu politics" />
+            <!-- Search History Dropdown -->
+            <div id="searchHistoryDropdown" class="search-history-dropdown" style="display: none;">
+              <div class="dropdown-header">Recent searches:</div>
+              <div id="historyList"></div>
+            </div>
+            <!-- Quick Topic Suggestions (aligned under input) -->
+            <div class="quick-topics mt-3">
+              <div class="quick-topics-label">Quick topics:</div>
+              <div class="quick-topics-buttons">
+                <button class="btn btn-outline-secondary btn-sm topic-btn" data-topic="Technology">Technology</button>
+                <button class="btn btn-outline-secondary btn-sm topic-btn" data-topic="Politics">Politics</button>
+                <button class="btn btn-outline-secondary btn-sm topic-btn" data-topic="Sports">Sports</button>
+                <button class="btn btn-outline-secondary btn-sm topic-btn" data-topic="Health">Health</button>
+              </div>
+            </div>
+          </div>
+          <div class="col-auto">
+            <button id="fetchBtn" class="btn btn-primary">
+              <span class="me-1" aria-hidden="true">🔎</span>Get news & summary
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="results" class="mt-3"></section>
+  </div>
+
+  <script>
+    const resultsDiv = document.getElementById("results");
+    const topicInput = document.getElementById("topicInput");
+    const fetchBtn = document.getElementById("fetchBtn");
+    const searchHistoryDropdown = document.getElementById("searchHistoryDropdown");
+    const historyList = document.getElementById("historyList");
+
+    function fmtDate(iso) {
+      if (!iso) return "";
+      try { return new Date(iso).toLocaleString(); } catch { return iso; }
+    }
+
+    function escapeHtml(s) {
+      return (s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m]));
+    }
+
+    function renderLoading() {
+      resultsDiv.innerHTML = `
+        <div class="loading-container">
+          <div class="d-flex align-items-center justify-content-center gap-2">
+            <span class="spinner" role="status" aria-label="Loading"></span>
+            <span class="loading-text">Fetching fresh articles and generating summary…</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEmpty(topic) {
+      resultsDiv.innerHTML = `
+        <div class="alert alert-warning">
+          No articles found for <strong>${escapeHtml(topic)}</strong>. Try a broader or simpler query.
+        </div>
+      `;
+    }
+
+    function renderError(msg) {
+      resultsDiv.innerHTML = `<div class="alert alert-danger">Error: ${escapeHtml(msg)}</div>`;
+    }
+
+    function renderData(data) {
+      const topic = escapeHtml(data.topic || "");
+      const headline = escapeHtml(data.headline || "");
+      const summary = escapeHtml(data.summary || "");
+      const articles = Array.isArray(data.articles) ? data.articles : [];
+
+      let html = "";
+      html += `<div class="mb-3" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+        <span class="badge badge-soft rounded-pill" style="border-radius:12px;">Topic</span>
+        <span style="font-size:1.25rem;font-weight:700;color:#ffffff;">${topic || "—"}</span>
+      </div>`;
+      if (headline) {
+        html += `<div class=\"hl mb-3\"><strong style=\"color:#f9fafb;\">Headline:</strong> <span style=\"color:#e5e7eb;\">${headline}</span></div>`;
+      }
+
+      html += `<div class=\"summary-box\">`;
+      html += `<div class="d-flex justify-content-between align-items-center mb-2">`;
+      html += `<h5 class="mb-0">Summary</h5>`;
+      html += `<button id="copySummaryBtn" class="btn btn-outline-light btn-sm copy-btn" title="Copy summary to clipboard">📋 Copy</button>`;
+      html += `</div>`;
+      html += `<p id="summaryText" class=\"mb-0\" style=\"text-align:justify;text-justify:inter-word;hyphens:auto;\">${summary || "No summary available."}</p>`;
+      html += `</div>`;
+      
+      html += `<hr class="my-3" />`;
+      html += `<h5 class="mb-3">Articles</h5>`;
+
+      if (!articles.length) {
+        html += `<div class="muted">No articles available.</div>`;
+      } else {
+        html += articles.map(a => {
+          const title = escapeHtml(a.title || "Untitled");
+          const url = a.url || "#";
+          const source = escapeHtml(a.source || "");
+          const publishedAt = fmtDate(a.publishedAt || "");
+          const content = escapeHtml(a.content || "");
+          const sLabel = escapeHtml(a.sentiment?.label || "N/A");
+          const sScore = typeof a.sentiment?.score === "number" ? a.sentiment.score.toFixed(2) : "0.00";
+
+          return `
+            <div class="article">
+              <a href="${url}" target="_blank" rel="noopener noreferrer"><strong>${title}</strong></a>
+              <div class="muted mb-2">${source ? source + " • " : ""}${publishedAt}</div>
+              <p class="mb-2">${content}</p>
+              <div class="sentiment-badge">
+                <span>Sentiment: <strong>${sLabel}</strong> (${sScore})</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      resultsDiv.innerHTML = html;
+
+      // Add copy functionality after rendering
+      const copySummaryBtn = document.getElementById("copySummaryBtn");
+      const summaryText = document.getElementById("summaryText");
+      
+      if (copySummaryBtn && summaryText) {
+        copySummaryBtn.addEventListener("click", async () => {
+          try {
+            const textToCopy = summaryText.textContent || summaryText.innerText;
+            await navigator.clipboard.writeText(textToCopy);
+            
+            // Visual feedback
+            const originalText = copySummaryBtn.innerHTML;
+            copySummaryBtn.innerHTML = "✅ Copied!";
+            copySummaryBtn.classList.add("btn-success");
+            copySummaryBtn.classList.remove("btn-outline-light");
+            
+            setTimeout(() => {
+              copySummaryBtn.innerHTML = originalText;
+              copySummaryBtn.classList.remove("btn-success");
+              copySummaryBtn.classList.add("btn-outline-light");
+            }, 2000);
+          } catch (err) {
+            console.error("Failed to copy text: ", err);
+            // Fallback for older browsers
+            const textArea = document.createElement("textarea");
+            textArea.value = summaryText.textContent || summaryText.innerText;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand("copy");
+            document.body.removeChild(textArea);
+            
+            copySummaryBtn.innerHTML = "✅ Copied!";
+            setTimeout(() => {
+              copySummaryBtn.innerHTML = "📋 Copy";
+            }, 2000);
+          }
+        });
+      }
+    }
+
+    async function fetchNews(topic) {
+      const res = await fetch(`/get_news?topic=${encodeURIComponent(topic)}`);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(errText || `Request failed with status ${res.status}`);
+      }
+      return res.json();
+    }
+
+    async function loadSearchHistory() {
+      try {
+        const res = await fetch('/get_search_history');
+        const data = await res.json();
+        const history = data.history || [];
+        
+        if (history.length > 0) {
+          historyList.innerHTML = history.map(term => 
+            `<div class="history-item" data-term="${escapeHtml(term)}">${escapeHtml(term)}</div>`
+          ).join('');
+        } else {
+          historyList.innerHTML = '<div class="history-empty">No recent searches</div>';
+        }
+      } catch (err) {
+        console.error('Failed to load search history:', err);
+      }
+    }
+
+    async function handleFetch(topic = null) {
+      const searchTopic = topic || (topicInput.value || "").trim();
+      if (!searchTopic) {
+        alert("Please enter a topic.");
+        return;
+      }
+
+      // Update input if topic was provided (from history or quick topics)
+      if (topic) {
+        topicInput.value = topic;
+      }
+
+      // Hide history dropdown
+      searchHistoryDropdown.style.display = 'none';
+
+      renderLoading();
+      try {
+        const data = await fetchNews(searchTopic);
+        if (!data || !Array.isArray(data.articles) || data.articles.length === 0) {
+          renderEmpty(searchTopic);
+          return;
+        }
+        renderData(data);
+        // Reload history after successful search
+        await loadSearchHistory();
+      } catch (err) {
+        console.error(err);
+        renderError(err.message || "Something went wrong.");
+      }
+    }
+
+    // Event Listeners
+    fetchBtn.addEventListener("click", () => handleFetch());
+    
+    topicInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleFetch();
+    });
+
+    // Search history functionality
+    topicInput.addEventListener("focus", () => {
+      loadSearchHistory();
+      searchHistoryDropdown.style.display = 'block';
+    });
+
+    topicInput.addEventListener("blur", (e) => {
+      // Delay hiding to allow clicking on history items
+      setTimeout(() => {
+        if (!searchHistoryDropdown.contains(document.activeElement)) {
+          searchHistoryDropdown.style.display = 'none';
+        }
+      }, 200);
+    });
+
+    // History item click
+    historyList.addEventListener("click", (e) => {
+      if (e.target.classList.contains("history-item")) {
+        const term = e.target.getAttribute("data-term");
+        handleFetch(term);
+      }
+    });
+
+    // Quick topic buttons
+    document.querySelectorAll(".topic-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const topic = btn.getAttribute("data-topic");
+        handleFetch(topic);
+      });
+    });
+
+    // Hide dropdown when clicking outside
+    document.addEventListener("click", (e) => {
+      if (!topicInput.contains(e.target) && !searchHistoryDropdown.contains(e.target)) {
+        searchHistoryDropdown.style.display = 'none';
+      }
+    });
+  </script>
+</body>
+</html>

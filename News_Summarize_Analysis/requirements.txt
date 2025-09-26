@@ -1,0 +1,12 @@
+flask
+requests
+python-dotenv
+numpy
+feedparser
+beautifulsoup4
+lxml
+readability-lxml
+vaderSentiment
+langchain
+langchain-community
+langchain-huggingface
